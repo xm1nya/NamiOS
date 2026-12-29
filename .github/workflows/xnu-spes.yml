@@ -53,6 +53,7 @@ jobs:
           set -euo pipefail
           export BUILD_DIR="$GITHUB_WORKSPACE/build"
           export SDKROOT="$(xcrun --show-sdk-path)"
+          export RC_DARWIN_KERNEL_VERSION=25.5.0
           export NAMI_NO_DRIVERS="${{ env.NAMI_NO_DRIVERS }}"
           export MAKEFLAGS="-j$(sysctl -n hw.ncpu)"
           mkdir -p "$BUILD_DIR"
@@ -66,6 +67,12 @@ jobs:
                SYMROOT="$BUILD_DIR/sym" \
                DSTROOT="$BUILD_DIR/dst" \
                VERBOSE=YES \
-               -k || true
-          ls -lh "$BUILD_DIR/obj" || true
-          find "$BUILD_DIR" -maxdepth 5 -name "kernel.*" -ls || true
+               RC_DARWIN_KERNEL_VERSION=25.5.0
+          find "$BUILD_DIR" -maxdepth 5 -name "kernel.*" -ls
+
+      - name: Upload kernel artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nami-xnu-spes-kernel
+          path: build/obj/DEVELOPMENT_ARM64_NAMI/kernel.*
