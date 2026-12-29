@@ -1,0 +1,71 @@
+name: xnu-spes
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_config:
+        description: DEVELOPMENT / RELEASE / DEBUG
+        default: DEVELOPMENT
+      no_drivers:
+        description: Build generic driverless base kernel (NAMI_NO_DRIVERS=1)
+        default: "1"
+  push:
+    branches: [main]
+    paths:
+      - "xnu/patches-spes/**"
+      - ".github/workflows/xnu-spes.yml"
+
+concurrency:
+  group: xnu-spes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
+  MACHINE_CONFIG: NAMI
+  NAMI_NO_DRIVERS: ${{ inputs.no_drivers || '1' }}
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply spes ARMv8.0 no-LSE/no-PAN patch
+        run: |
+          git apply --check xnu/patches-spes/namios-spes-armv80.patch
+          git apply xnu/patches-spes/namios-spes-armv80.patch
+
+      - name: Setup macOS Xcode toolchain
+        run: |
+          sw_vers
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | head -1)
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcrun --find iig
+          xcrun --find mig
+          brew install jq bash cmake ninja ccache || true
+
+      - name: Build xnu-12377.121.6 (ARMv8.0 / spes)
+        run: |
+          set -euo pipefail
+          export BUILD_DIR="$GITHUB_WORKSPACE/build"
+          export SDKROOT="$(xcrun --show-sdk-path)"
+          export NAMI_NO_DRIVERS="${{ env.NAMI_NO_DRIVERS }}"
+          export MAKEFLAGS="-j$(sysctl -n hw.ncpu)"
+          mkdir -p "$BUILD_DIR"
+          cd xnu/src
+          make SDKROOT="$SDKROOT" \
+               ARCH_CONFIGS=ARM64 \
+               KERNEL_CONFIGS="${{ env.KERNEL_CONFIG }}" \
+               MACHINE_CONFIGS="${{ env.MACHINE_CONFIG }}" \
+               TARGET_CONFIGS="${{ env.KERNEL_CONFIG }} ARM64 ${{ env.MACHINE_CONFIG }}" \
+               OBJROOT="$BUILD_DIR/obj" \
+               SYMROOT="$BUILD_DIR/sym" \
+               DSTROOT="$BUILD_DIR/dst" \
+               VERBOSE=YES \
+               -k || true
+          ls -lh "$BUILD_DIR/obj" || true
+          find "$BUILD_DIR" -maxdepth 5 -name "kernel.*" -ls || true
