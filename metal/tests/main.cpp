@@ -20,9 +20,13 @@ int main(int argc, char** argv) {
     // the GPU write-back's own tests ask for it (Texture::setXrWriteBackModeForTesting(2))
     setenv("HM_XR_WB", "cpu", 0);
     FakeGpu::defaultChip() = &a6xx::kChipA620;
-    if (want != nullptr && want[0] != 0 && strcmp(want, "a620") != 0) {
-        std::fprintf(stderr, "unknown chip %s (a620)\n", want);
-        return 2;
+    if (want != nullptr && want[0] != 0) {
+        if (strcmp(want, "a610") == 0) {
+            FakeGpu::defaultChip() = &a6xx::kChipA610;
+        } else if (strcmp(want, "a620") != 0) {
+            std::fprintf(stderr, "unknown chip %s (a620, a610)\n", want);
+            return 2;
+        }
     }
     a6xx::selectChip(*FakeGpu::defaultChip());
     std::printf("chip: %s\n", FakeGpu::defaultChip()->name);
